@@ -8,17 +8,21 @@ Replaces Minecraft's weather effects with prettier particle effects.
 ## AI generated PRs will be rejected
 ## TFOT client-side weather overrides
 
-Test build: `4.0.5-tfot.1` (target: Minecraft 1.20.1 Forge).
+Test build: `4.0.5-tfot.2` (target: Minecraft 1.20.1 Forge).
 
 The mod remains client-only. It uses the rain/thunder intensity sent to Minecraft by
-the server for the current client world. It does not change server weather, send
-weather packets, or copy rain from the previous dimension.
+the server for the current client world. With the new Forge-only shared-weather
+option, it also carries the current client rain flag and rain/thunder intensity
+into the next dimension when Minecraft replaces its client world. Subsequent
+weather packets still take priority. It does not change server weather or send
+weather packets.
 
 In `config/particlerain/config.json`, the following section is added automatically
 to an existing version-8 config without resetting the other options:
 
 ```json
 "weatherOverrides": {
+  "preserveDimensionWeather": true,
   "forceRainBiomes": [],
   "forceSnowBiomes": [],
   "disabledBiomes": [],
@@ -26,6 +30,10 @@ to an existing version-8 config without resetting the other options:
 }
 ```
 
+- `preserveDimensionWeather` (Forge 1.20.1, default true for TFOT): preserve the
+  last received client weather across dimension changes. Use only when dimensions
+  share their weather; turn off for independent world weather. No state persists
+  across logins/disconnects. This does not bypass visual or audio exclusions.
 - `forceRainBiomes`: use rain precipitation in these biomes when the world is rainy.
 - `forceSnowBiomes`: use snow precipitation in these biomes when the world is rainy.
 - `disabledBiomes`: no Particle Rain effects at matching biome positions, including
@@ -51,9 +59,11 @@ the rules. Other mods' unrelated particles and sounds are not cleared.
 
 1. Back up your config and launch the test version. Run `/particlerain debug` to
    get the current dimension ID, biome ID, effective precipitation, and rain level.
-2. With the new lists empty, join a rainy world, then teleport to a rainy
-   dimension, a clear dimension, and back. Rain should follow each world's actual
-   weather intensity, and after-rain fog must not leak between dimensions.
+2. With shared weather enabled, join a rainy world, teleport to a second
+   dimension, and return. Confirm the rain flag/intensity survives both changes,
+   then test a clear-weather update from the server and repeat in clear weather.
+   With the option off, each dimension uses only its own server weather.
+   After-rain fog must not leak between dimensions.
 3. Put a dry biome ID in `forceRainBiomes`. Check rainy and clear weather there,
    checking rain, splashes, rain sound, and the absence of dust-storm effects.
 4. Repeat with `forceSnowBiomes` and check for snow and snow sound.
@@ -66,7 +76,7 @@ the rules. Other mods' unrelated particles and sounds are not cleared.
 8. Disconnect and reconnect to the same dimension ID; no previous-world cache or
    after-weather effect should persist.
 
-If the rain is missing in an otherwise enabled dimension and the debug rain level
-is zero despite the world's intended rainy weather, capture the debug output
-before and after teleportation and investigate the server/proxy's weather
-synchronization. A client-only visual mod cannot know unannounced server weather.
+If rain is missing despite the shared-weather option, check whether a clear
+weather packet was sent after the transition. A client-only mod cannot know
+unannounced server weather or distinguish a genuine clear update from an
+incorrect server/proxy packet; the server remains authoritative.

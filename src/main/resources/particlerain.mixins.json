@@ -9,6 +9,7 @@
   "client": [
     ${ RegistrySyncManagerMixin }
     ${ TextureSheetParticleMixin }
+    ${ DimensionWeatherMixin }
     "tint.DripParticleMixin",
     "AbstractWidgetMixin",
     "access.BlockDisplayAccessor",

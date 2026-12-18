@@ -66,6 +66,9 @@ public class ParticleRain {
                 //? <=1.21.1 {
                 "Client weather flag: " + level.getLevelData().isRaining(),
                 //?}
+                //? if forge {
+                /*"Preserve dimension weather: " + getConfig().weatherOverrides.preserveDimensionWeather,
+                *///?}
                 "Biome Precipitation (vanilla): " + precipitation,
                 "Biome Precipitation (Particle Rain): " + WeatherRules.precipitationAt(level, biome, playerBlockPos),
                 "Weather effects disabled: " + WeatherRules.isDisabled(level, playerBlockPos),

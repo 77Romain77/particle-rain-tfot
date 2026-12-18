@@ -36,6 +36,11 @@ public class ConfigManager {
             try (FileReader reader = new FileReader(file)) {
                 JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
                 addWeatherDefaults = !json.has("weatherOverrides") || json.get("weatherOverrides").isJsonNull();
+                //? if forge {
+                /*if (!addWeatherDefaults && json.get("weatherOverrides").isJsonObject()) {
+                    addWeatherDefaults = !json.getAsJsonObject("weatherOverrides").has("preserveDimensionWeather");
+                }
+                *///?}
                 config = GSON.fromJson(json, ConfigData.class);
             } catch (Exception e) {
                 ParticleRain.LOGGER.error("Error loading config: {}", e.getMessage());

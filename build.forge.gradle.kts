@@ -23,6 +23,7 @@ tasks.named<ProcessResources>("processResources") {
         // insert version-specific mixins
         this["RegistrySyncManagerMixin" ] = ""
         this["TextureSheetParticleMixin"] = "\"tint.TextureSheetParticleMixin\","
+        this["DimensionWeatherMixin"] =  "\"forge.DimensionWeatherMixin\","
     }
 
     filesMatching(listOf("META-INF/mods.toml", "${prop("mod.id")}.mixins.json")) {
