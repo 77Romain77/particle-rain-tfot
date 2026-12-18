@@ -66,10 +66,6 @@ public class ParticleRain {
                 //? <=1.21.1 {
                 "Client weather flag: " + level.getLevelData().isRaining(),
                 //?}
-                //? if forge {
-                /*"Preserve dimension weather: " + getConfig().weatherOverrides.preserveDimensionWeather,
-                WeatherPacketTrace.summary(),
-                *///?}
                 "Biome Precipitation (vanilla): " + precipitation,
                 "Biome Precipitation (Particle Rain): " + WeatherRules.precipitationAt(level, biome, playerBlockPos),
                 "Weather effects disabled: " + WeatherRules.isDisabled(level, playerBlockPos),
@@ -136,15 +132,6 @@ public class ParticleRain {
                             return 0;
                         })
                 )
-                //? if forge {
-                /*.then(LiteralArgumentBuilder.literal("weatherdebug")
-                        .executes(ctx -> {
-                            WeatherPacketTrace.dump(Minecraft.getInstance().level);
-                            VersionUtil.addChatMsg("Weather packet trace written to logs/latest.log.");
-                            return 0;
-                        })
-                )
-                *///?}
                 .then(LiteralArgumentBuilder.literal("biometags")
                         .executes(ctx -> {
                             getBiomeTags().forEach(VersionUtil::addChatMsg);

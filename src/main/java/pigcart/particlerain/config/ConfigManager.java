@@ -31,16 +31,16 @@ public class ConfigManager {
     public static void load() {
         ParticleRain.LOGGER.info("Loading config");
         File file = new File(CONFIG_PATH);
-        boolean addWeatherDefaults = false;
+        boolean rewriteWeatherConfig = false;
         if (file.exists()) {
             try (FileReader reader = new FileReader(file)) {
                 JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
-                addWeatherDefaults = !json.has("weatherOverrides") || json.get("weatherOverrides").isJsonNull();
-                //? if forge {
-                /*if (!addWeatherDefaults && json.get("weatherOverrides").isJsonObject()) {
-                    addWeatherDefaults = !json.getAsJsonObject("weatherOverrides").has("preserveDimensionWeather");
+                rewriteWeatherConfig = !json.has("weatherOverrides") || json.get("weatherOverrides").isJsonNull();
+                // Migrate old TFOT configs: Gson ignores the obsolete field, and saving
+                // removes it without resetting the rest of the user's config.
+                if (!rewriteWeatherConfig && json.get("weatherOverrides").isJsonObject()) {
+                    rewriteWeatherConfig = json.getAsJsonObject("weatherOverrides").has("preserveDimensionWeather");
                 }
-                *///?}
                 config = GSON.fromJson(json, ConfigData.class);
             } catch (Exception e) {
                 ParticleRain.LOGGER.error("Error loading config: {}", e.getMessage());
@@ -59,7 +59,7 @@ public class ConfigManager {
             save();
         }
         getConfig().updateTransientVariables();
-        if (addWeatherDefaults) save();
+        if (rewriteWeatherConfig) save();
     }
 
     public static void save() {

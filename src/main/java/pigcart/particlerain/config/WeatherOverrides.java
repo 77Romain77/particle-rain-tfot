@@ -15,9 +15,6 @@ import java.util.Set;
 
 /** Client-side visual and audio rules. Empty lists preserve vanilla biome precipitation. */
 public final class WeatherOverrides {
-    //? if forge {
-    /*public boolean preserveDimensionWeather = true;
-    *///?}
     public ArrayList<String> forceRainBiomes = new ArrayList<>();
     public ArrayList<String> forceSnowBiomes = new ArrayList<>();
     public ArrayList<String> disabledBiomes = new ArrayList<>();

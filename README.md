@@ -8,21 +8,20 @@ Replaces Minecraft's weather effects with prettier particle effects.
 ## AI generated PRs will be rejected
 ## TFOT client-side weather overrides
 
-Test build: `4.0.5-tfot.3` (target: Minecraft 1.20.1 Forge).
+Test build: `4.0.5-tfot.4` (target: Minecraft 1.20.1 Forge).
 
 The mod remains client-only. It uses the rain/thunder intensity sent to Minecraft by
-the server for the current client world. With the new Forge-only shared-weather
-option, it also carries the current client rain flag and rain/thunder intensity
-into the next dimension when Minecraft replaces its client world. Subsequent
-weather packets still take priority. It does not change server weather or send
-weather packets.
+the server for the current client world. Weather synchronization is the server's
+responsibility (on TFOT, [Weather Settings TFOT](https://github.com/77Romain77/weathersettings-tfot)).
+Particle Rain does not intercept weather packets, copy weather between worlds, change
+server weather, or send weather packets. It resets its own particle counters, caches
+and sound state when the client world is replaced.
 
 In `config/particlerain/config.json`, the following section is added automatically
 to an existing version-8 config without resetting the other options:
 
 ```json
 "weatherOverrides": {
-  "preserveDimensionWeather": true,
   "forceRainBiomes": [],
   "forceSnowBiomes": [],
   "disabledBiomes": [],
@@ -30,10 +29,10 @@ to an existing version-8 config without resetting the other options:
 }
 ```
 
-- `preserveDimensionWeather` (Forge 1.20.1, default true for TFOT): preserve the
-  last received client weather across dimension changes. Use only when dimensions
-  share their weather; turn off for independent world weather. No state persists
-  across logins/disconnects. This does not bypass visual or audio exclusions.
+The obsolete `preserveDimensionWeather` option from earlier TFOT builds is
+removed automatically on config load; all existing weather override lists and
+other version-8 settings are retained.
+
 - `forceRainBiomes`: use rain precipitation in these biomes when the world is rainy.
 - `forceSnowBiomes`: use snow precipitation in these biomes when the world is rainy.
 - `disabledBiomes`: no Particle Rain effects at matching biome positions, including
@@ -59,11 +58,10 @@ the rules. Other mods' unrelated particles and sounds are not cleared.
 
 1. Back up your config and launch the test version. Run `/particlerain debug` to
    get the current dimension ID, biome ID, effective precipitation, and rain level.
-2. With shared weather enabled, join a rainy world, teleport to a second
-   dimension, and return. Confirm the rain flag/intensity survives both changes,
-   then test a clear-weather update from the server and repeat in clear weather.
-   With the option off, each dimension uses only its own server weather.
-   After-rain fog must not leak between dimensions.
+2. Join a rainy world, teleport to a synchronized dimension, then to a clear
+   dimension and back. Confirm particles follow the server's weather without
+   carrying rain or after-rain fog between worlds. Test a clear-weather update
+   from the server as well.
 3. Put a dry biome ID in `forceRainBiomes`. Check rainy and clear weather there,
    checking rain, splashes, rain sound, and the absence of dust-storm effects.
 4. Repeat with `forceSnowBiomes` and check for snow and snow sound.
@@ -76,22 +74,7 @@ the rules. Other mods' unrelated particles and sounds are not cleared.
 8. Disconnect and reconnect to the same dimension ID; no previous-world cache or
    after-weather effect should persist.
 
-If rain is missing despite the shared-weather option, check whether a clear
-weather packet was sent after the transition. A client-only mod cannot know
-unannounced server weather or distinguish a genuine clear update from an
-incorrect server/proxy packet; the server remains authoritative.
-
-
-### Weather packet diagnostic (Forge 1.20.1)
-
-If actual rain is absent on joining a server or on changing dimensions, run
-`/particlerain weatherdebug` while the problem is present. The command dumps a
-bounded history of the latest eight world entries and each weather packet type
-to `logs/latest.log`. It includes the raw packet values and world weather before
-and after handling, plus the current live state. It records only weather packets
-and world changes, not all network traffic; no packets are sent or modified by
-the diagnostic. There is no per-frame/polling work or continuous log output.
-
-For a reproducible trace, reconnect while rain is already active, switch
-dimensions and return, then run the command before changing the server weather.
-Optionally change the weather to clear and rain, then dump again.
+If rain is missing, use `/particlerain debug` to inspect the actual client rain
+level and effective precipitation. For TFOT's server-side synchronization, use
+`/tfotweather status`. A client-only mod cannot know unannounced server weather;
+the server remains authoritative.

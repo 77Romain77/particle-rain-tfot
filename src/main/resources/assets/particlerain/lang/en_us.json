@@ -55,8 +55,6 @@
   "particlerain.yLevelAdjustment.description": "Makes wind stronger higher up, and disabled below ground level.",
 
   "particlerain.weatherOverrides": "Weather Overrides",
-  "particlerain.preserveDimensionWeather": "Preserve dimension weather",
-  "particlerain.preserveDimensionWeather.description": "For shared-weather servers: carry rain and thunder across dimensions until the server sends new weather. Disable for independent weather.",
   "particlerain.forceRainBiomes": "Force rain in biomes",
   "particlerain.forceSnowBiomes": "Force snow in biomes",
   "particlerain.disabledBiomes": "Disable weather in biomes",
