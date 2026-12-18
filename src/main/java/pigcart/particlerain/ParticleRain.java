@@ -48,7 +48,7 @@ public class ParticleRain {
 
     private static List<String> getDebugLines() {
         ClientLevel level = Minecraft.getInstance().level;
-        if (level == null) return List.of();
+        if (level == null || Minecraft.getInstance().player == null || Minecraft.getInstance().getCameraEntity() == null) return List.of();
         BlockPos playerBlockPos = BlockPos.containing(Minecraft.getInstance().player.position());
         final Holder<Biome> biome = level.getBiome(playerBlockPos);
         Biome.Precipitation precipitation = VersionUtil.getPrecipitationAt(level, biome, playerBlockPos);
@@ -60,8 +60,15 @@ public class ParticleRain {
                 "spawn Attempts Until Block FX Idle: " + ParticleSpawner.spawnAttemptsUntilBlockFXIdle,
                 "ticks Until Sky FX Idle: " + ParticleSpawner.ticksUntilSkyFXIdle,
                 "ticks Until Surface FX Idle: " + ParticleSpawner.ticksUntilSurfaceFXIdle,
+                "Dimension: " + VersionUtil.getKeyId(level.dimension()),
+                "Biome: " + biome.unwrapKey().map(VersionUtil::getKeyId).map(Object::toString).orElse("[unregistered]"),
                 "is Raining: " + level.isRaining(),
-                "Biome Precipitation: " + precipitation,
+                //? <=1.21.1 {
+                "Client weather flag: " + level.getLevelData().isRaining(),
+                //?}
+                "Biome Precipitation (vanilla): " + precipitation,
+                "Biome Precipitation (Particle Rain): " + WeatherRules.precipitationAt(level, biome, playerBlockPos),
+                "Weather effects disabled: " + WeatherRules.isDisabled(level, playerBlockPos),
                 "Wind multiplier: " + yLevelWindMultiplier(playerBlockPos.getY()),
                 "Wind source: " + (WindLinkCompat.isDriving() ? "windlink" : "particlerain"),
                 "cloud height: " + VersionUtil.getCloudHeight(level, playerBlockPos),
@@ -75,7 +82,7 @@ public class ParticleRain {
     }
     private static List<String> getBiomeTags() {
         ClientLevel level = Minecraft.getInstance().level;
-        if (level == null) return List.of();
+        if (level == null || Minecraft.getInstance().player == null || Minecraft.getInstance().getCameraEntity() == null) return List.of();
         BlockPos playerBlockPos = BlockPos.containing(Minecraft.getInstance().player.position());
         final Holder<Biome> biome = level.getBiome(playerBlockPos);
         List<String> biomeTags = new ArrayList<>();
@@ -97,9 +104,12 @@ public class ParticleRain {
     }
 
     public static void onTick(Minecraft client) {
+        ParticleSpawner.syncLevel(client.level);
         final Camera camera = client.gameRenderer.getMainCamera();
-        if (!client.isPaused() && client.level != null && camera.isInitialized()) {
-            ParticleSpawner.tick(client.level, /*?>=1.21.11{*//*camera.position()*//*?}else{*/camera.getPosition()/*?}*/);
+        if (!client.isPaused() && client.level != null && client.getCameraEntity() != null && camera.isInitialized()) {
+            var cameraPos = VersionUtil.camPos(camera);
+            WeatherRules.updateCamera(client.level, BlockPos.containing(cameraPos));
+            ParticleSpawner.tick(client.level, cameraPos);
             WindManager.tick(client.level);
         }
     }
@@ -131,11 +141,21 @@ public class ParticleRain {
     }
 
     public static void doAdditionalWeatherSounds(ClientLevel level, BlockPos cameraPos, BlockPos rainPos, CallbackInfo ci) {
+        ParticleSpawner.syncLevel(level);
+        if (WeatherRules.isDisabled(level, cameraPos) || WeatherRules.isDisabled(level, rainPos)) {
+            ci.cancel();
+            return;
+        }
         int newY = getHeight(level, rainPos.getX(), rainPos.getZ());
         rainPos = new BlockPos(rainPos.getX(), newY, rainPos.getZ());
+        if (WeatherRules.isDisabled(level, rainPos)
+                || pigcart.particlerain.compat.RainShieldCompat.cancelRain(level, rainPos)) {
+            ci.cancel();
+            return;
+        }
         if (getConfig().compat.doSpawnHeightLimit) {
             int cloudHeight = getConfig().compat.spawnHeightLimit == 0 ? VersionUtil.getCloudHeight(level, rainPos) : getConfig().compat.spawnHeightLimit;
-            if (rainPos.getY() > cloudHeight) {
+            if (cloudHeight != 0 && rainPos.getY() > cloudHeight) {
                 ci.cancel();
                 return;
             }
@@ -143,7 +163,7 @@ public class ParticleRain {
         boolean above = rainPos.getY() > cameraPos.getY() + 1
                 && getHeight(level, cameraPos.getX(), cameraPos.getZ()) > Mth.floor((float)cameraPos.getY());
         Holder<Biome> biome = level.getBiome(rainPos);
-        Biome.Precipitation precipitation = VersionUtil.getPrecipitationAt(level, biome, rainPos);
+        Biome.Precipitation precipitation = WeatherRules.precipitationAt(level, biome, rainPos);
         if (precipitation == Biome.Precipitation.SNOW && getConfig().sound.snowVolume > 0) {
             SoundEvent sound = above ? ParticleRain.WEATHER_SNOW_ABOVE : ParticleRain.WEATHER_SNOW;
             level.playLocalSound(rainPos, sound, SoundSource.WEATHER, getConfig().sound.snowVolume, above ? 0.5F : 1.0F, false);

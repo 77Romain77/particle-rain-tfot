@@ -23,6 +23,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.objectweb.asm.Opcodes;
 import pigcart.particlerain.ParticleRain;
+import pigcart.particlerain.WeatherRules;
 
 import static pigcart.particlerain.config.ConfigManager.getConfig;
 *///?}
@@ -49,6 +50,7 @@ public class ClientLevelMixin {
             target = "Lnet/minecraft/client/multiplayer/ClientLevel;getPrecipitationAt(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/biome/Biome$Precipitation;"
     ))
     public Biome.Precipitation overridePrecipitation(ClientLevel instance, BlockPos blockPos, Operation<Biome.Precipitation> original) {
+        if (WeatherRules.isDisabled(instance, blockPos)) return Biome.Precipitation.NONE;
         return Biome.Precipitation.RAIN;
     }
 

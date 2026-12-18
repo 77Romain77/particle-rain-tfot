@@ -22,6 +22,7 @@ import pigcart.particlerain.compat.RainShieldCompat;
 import pigcart.particlerain.compat.WindLinkCompat;
 import pigcart.particlerain.config.ParticleData;
 import pigcart.particlerain.particle.StreakParticle;
+import pigcart.particlerain.particle.BlockDisplayParticle;
 
 import static pigcart.particlerain.config.ConfigManager.getConfig;
 
@@ -35,15 +36,58 @@ public final class ParticleSpawner {
     public static int ticksUntilSkyFXIdle = 0;
     public static int particleCount = 0;
 
-    public static void tick(ClientLevel level, Vec3 cameraPos) {
-        if (particleCount >= getConfig().perf.particleAmount) return;
-        tickSkyFX(level, cameraPos);
-        tickSurfaceFX(level, cameraPos);
-        if (afterWeatherTicksLeft > 0) afterWeatherTicksLeft--;
+    private static ClientLevel trackedLevel;
+    private static boolean wasRaining;
+
+    /**
+     * ClientLevel identity matters even when reconnecting to the same dimension ID.
+     * Also called by animation/sound hooks that can run before the end-of-tick callback.
+     */
+    public static void syncLevel(ClientLevel level) {
+        if (trackedLevel == level) return;
+        if (trackedLevel != null) {
+            BlockDisplayParticle.clearAll();
+            WindManager.clear();
+            WeatherRules.onLevelChanged();
+        }
+        trackedLevel = level;
+        wasRaining = level != null && level.getRainLevel(1) > 0;
+        afterWeatherTicksLeft = 0;
+        // Warm up spawning immediately in a newly entered world, not in idle mode.
+        spawnAttemptsUntilBlockFXIdle = 10000;
+        ticksUntilSurfaceFXIdle = 100;
+        ticksUntilSkyFXIdle = 100;
+        particleCount = 0;
+        heightCache.clear();
+        lastHeightCacheClear = Long.MIN_VALUE;
     }
 
-    public static void onWeatherChange(boolean isRaining) {
-        afterWeatherTicksLeft = isRaining ? 0 : RandomSource.create().nextInt(6000); // 'after weather' period lasts up to 5 minutes
+    private static void updateWeather(ClientLevel level) {
+        // Use the same rain intensity as the particle weather conditions. ClientLevelData
+        // flags alone are not sufficient for networked weather/dimension transitions.
+        boolean raining = level.getRainLevel(1) > 0;
+        if (raining != wasRaining) {
+            afterWeatherTicksLeft = raining ? 0 : RANDOM.nextInt(6000);
+            if (raining) {
+                ticksUntilSkyFXIdle = 100;
+                ticksUntilSurfaceFXIdle = 100;
+                spawnAttemptsUntilBlockFXIdle = 10000;
+            }
+            wasRaining = raining;
+        }
+    }
+
+    public static void tick(ClientLevel level, Vec3 cameraPos) {
+        syncLevel(level);
+        updateWeather(level);
+        if (afterWeatherTicksLeft > 0) afterWeatherTicksLeft--;
+        if (ticksUntilSkyFXIdle > 0) ticksUntilSkyFXIdle--;
+        if (ticksUntilSurfaceFXIdle > 0) ticksUntilSurfaceFXIdle--;
+        if (WeatherRules.isDimensionDisabled(level)
+                || particleCount >= getConfig().perf.particleAmount
+                || ParticleLoader.particles == null) return;
+        tickSkyFX(level, cameraPos);
+        tickSurfaceFX(level, cameraPos);
     }
 
     public static boolean isIgnored(BlockState state) {
@@ -72,19 +116,22 @@ public final class ParticleSpawner {
     }
 
     private static final Long2IntMap heightCache = new Long2IntOpenHashMap();
-    private static int lastTick = 0;
+    private static long lastHeightCacheClear = Long.MIN_VALUE;
 
     public static int getHeight(ClientLevel level, double x, double z) {
         return getHeight(level, Mth.floor(x), Mth.floor(z)); // must floor for accurate negative block positions
     }
     public static int getHeight(ClientLevel level, int x, int z) {
+        syncLevel(level);
         if (getConfig().compat.weatherIgnoreBlocks.getEntries().isEmpty()) {
             return level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
         }
 
-        if (level.getGameTime() != lastTick) {
-            if (level.getGameTime() % 80 == 0) heightCache.clear();
-            lastTick = (int) level.getGameTime();
+        long gameTime = level.getGameTime();
+        if (lastHeightCacheClear == Long.MIN_VALUE || gameTime < lastHeightCacheClear
+                || gameTime - lastHeightCacheClear >= 80) {
+            heightCache.clear();
+            lastHeightCacheClear = gameTime;
         }
         long key = ((long) x << 32) | (z & 0xFFFFFFFFL);
 
@@ -108,15 +155,20 @@ public final class ParticleSpawner {
 
     public static void tickBlockFX(BlockPos.MutableBlockPos sourcePos, BlockState state, RandomSource random) {
         ClientLevel level = Minecraft.getInstance().level;
-        if (noWeatherHere(level, sourcePos)) return;
+        if (level == null || ParticleLoader.particles == null) return;
+        syncLevel(level);
+        if (WeatherRules.isDimensionDisabled(level) || noWeatherHere(level, sourcePos)) return;
+        if (particleCount >= getConfig().perf.particleAmount) return;
         if (spawnAttemptsUntilBlockFXIdle <= 0 && level.getRandom().nextFloat() < 0.9F) {
             return;
         }
         spawnAttemptsUntilBlockFXIdle--;
         if ( !state.getCollisionShape(level, sourcePos).isEmpty() && !isIgnored(state) ) return;
+        final Holder<Biome> biome = level.getBiome(sourcePos);
+        if (WeatherRules.isBiomeDisabled(biome)) return;
+        final Precipitation precipitation = WeatherRules.precipitationAt(level, biome, sourcePos);
         for (ParticleData data : ParticleLoader.particles.values()) {
             if (!data.enabled || !data.weather.isCurrent(level)) continue;
-            final Holder<Biome> biome = level.getBiome(sourcePos);
             final Direction direction = switch (data.spawnPos) {
                 case BLOCK_SIDES -> Direction.Plane.HORIZONTAL.getRandomDirection(random);
                 case BLOCK_BOTTOM -> Direction.DOWN;
@@ -131,7 +183,7 @@ public final class ParticleSpawner {
             final VoxelShape collision = blockState.getCollisionShape(level, pos);
             if ((collision.isEmpty() && fluidState.isEmpty()) || isIgnored(state) ) continue;
             if ((data.spawnPos == ParticleData.SpawnPos.BLOCK_BOTTOM || data.spawnPos == ParticleData.SpawnPos.BLOCK_SIDES || data.spawnPos == ParticleData.SpawnPos.BLOCK_TOP)
-                    && data.precipitation.contains(VersionUtil.getPrecipitationAt(level, biome, sourcePos))
+                    && data.precipitation.contains(precipitation)
                     && density(data) > random.nextFloat()
                     && data.biomeList.contains(biome)
                     && (data.blockList.contains(level.getBlockState(pos).getBlockHolder()) || data.blockList.contains(level.getBlockState(pos.relative(direction)).getBlockHolder()))
@@ -179,7 +231,6 @@ public final class ParticleSpawner {
         if (ticksUntilSkyFXIdle <= 0) {
             density = 4;
         } else {
-            ticksUntilSkyFXIdle--;
             density = Mth.lerpInt(level.getThunderLevel(1), density, (int) (density * getConfig().perf.particleStormDensity));
             // mul density by speed to maintain visual density
             density = (int) (density * (1 + speed * 2));
@@ -221,7 +272,8 @@ public final class ParticleSpawner {
             if (heightmapY >= pos.getY()) continue;
             BlockState blockState = level.getBlockState(heightmapPos);
             Holder<Biome> biome = level.getBiome(pos);
-            Precipitation precipitation = VersionUtil.getPrecipitationAt(level, biome, getConfig().compat.useHeightmapTemp ? heightmapPos : pos);
+            if (WeatherRules.isBiomeDisabled(biome)) continue;
+            Precipitation precipitation = WeatherRules.precipitationAt(level, biome, getConfig().compat.useHeightmapTemp ? heightmapPos : pos);
             float spawnChance = RANDOM.nextFloat();
 
             for (ParticleData data : ParticleLoader.particles.values()) {
@@ -246,18 +298,21 @@ public final class ParticleSpawner {
             density = 1;
         } else {
             density = getConfig().perf.particleAmount / 200;
-            ticksUntilSurfaceFXIdle--;
         }
         for (int i = 0; i < density; i++) {
             double x = RANDOM.triangle(cameraPos.x, getConfig().perf.surfaceRange);
             double z = RANDOM.triangle(cameraPos.z, getConfig().perf.surfaceRange);
+            // Avoid height scans in unloaded columns.
+            heightmapPos.set(x, cameraPos.y, z);
+            if (!level.isLoaded(heightmapPos)) continue;
             double y = getHeight(level, x, z);
 
             heightmapPos.set(x, y - 1, z);
             if (noWeatherHere(level, heightmapPos)) continue;
             BlockState blockState = level.getBlockState(heightmapPos);
             Holder<Biome> biome = level.getBiome(heightmapPos);
-            Biome.Precipitation precipitation = VersionUtil.getPrecipitationAt(level, biome, heightmapPos);
+            if (WeatherRules.isBiomeDisabled(biome)) continue;
+            Biome.Precipitation precipitation = WeatherRules.precipitationAt(level, biome, heightmapPos);
             float spawnChance = RANDOM.nextFloat();
 
             for (ParticleData data : ParticleLoader.particles.values()) {

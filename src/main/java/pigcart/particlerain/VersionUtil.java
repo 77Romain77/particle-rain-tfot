@@ -212,7 +212,7 @@ public class VersionUtil {
         //? if >=1.21.9 {
         /*return level.getMaxY();
         *///?} else {
-        return 255;
+        return level.getMaxBuildHeight() - 1;
         //?}
     }
 
@@ -220,7 +220,7 @@ public class VersionUtil {
         //? if >=1.21.9 {
         /*return level.getMinY();
         *///?} else {
-        return -64;
+        return level.getMinBuildHeight();
         //?}
     }
 

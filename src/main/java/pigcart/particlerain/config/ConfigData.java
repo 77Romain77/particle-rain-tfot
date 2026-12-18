@@ -7,6 +7,8 @@ public class ConfigData {
     @NoGUI public byte configVersion = 8;
 
     public void updateTransientVariables() {
+        if (weatherOverrides == null) weatherOverrides = new WeatherOverrides();
+        weatherOverrides.populateInternalLists();
         if (compat != null && compat.weatherIgnoreBlocks != null) {
             compat.weatherIgnoreBlocks.populateInternalLists();
         }
@@ -37,6 +39,8 @@ public class ConfigData {
         public float modulationSpeed = 0.1F;
         public boolean yLevelAdjustment = true;
     }
+
+    public WeatherOverrides weatherOverrides = new WeatherOverrides();
 
     public CompatibilityOptions compat = new CompatibilityOptions();
     public static class CompatibilityOptions {

@@ -26,7 +26,7 @@ import pigcart.particlerain.config.ConfigManager;
 public class ForgeEntrypoint {
 
     public static void onTick(TickEvent.ClientTickEvent event) {
-        ParticleRain.onTick(Minecraft.getInstance());
+        if (event.phase == TickEvent.Phase.END) ParticleRain.onTick(Minecraft.getInstance());
     }
 
     public static void onRegisterCommands(RegisterClientCommandsEvent event) {

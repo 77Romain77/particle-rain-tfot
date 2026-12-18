@@ -3,6 +3,7 @@ package pigcart.particlerain;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
+import net.minecraft.core.BlockPos;
 import org.joml.Vector3f;
 import pigcart.particlerain.compat.WindLinkCompat;
 import pigcart.particlerain.config.ParticleData;
@@ -17,28 +18,37 @@ public final class WindManager {
     private static final int MAX_TICKS = 6000;
 
     private static final List<Tracked> TRACKED = new ArrayList<>();
+    private static final BlockPos.MutableBlockPos CHECK_POS = new BlockPos.MutableBlockPos();
 
     private static class Tracked {
         final Particle particle;
         final ParticleData data;
+        final boolean externalWind;
         int ticks;
+        long lastBlockPos;
+        Object lastCheckedWeatherRules;
 
-        Tracked(Particle particle, ParticleData data) {
+        Tracked(Particle particle, ParticleData data, boolean externalWind) {
             this.particle = particle;
             this.data = data;
+            this.externalWind = externalWind;
         }
     }
 
     private WindManager() {}
 
     public static void track(Particle particle, ParticleData data) {
-        if (WindLinkCompat.alreadyDrives(particle)) return;
-        applySpawnWind(particle, data, Minecraft.getInstance().level);
-        TRACKED.add(new Tracked(particle, data));
+        boolean externalWind = WindLinkCompat.alreadyDrives(particle);
+        if (!externalWind) applySpawnWind(particle, data, Minecraft.getInstance().level);
+        // Keep ownership of registered particles even when WindLink drives their movement.
+        // This lets us remove only Particle Rain's effects upon entering an excluded biome.
+        TRACKED.add(new Tracked(particle, data, externalWind));
     }
 
     public static void tick(ClientLevel level) {
         if (TRACKED.isEmpty()) return;
+        var rules = WeatherRules.options();
+        boolean checkExclusions = rules.hasExclusions();
         Iterator<Tracked> iterator = TRACKED.iterator();
         while (iterator.hasNext()) {
             Tracked tracked = iterator.next();
@@ -46,7 +56,21 @@ public final class WindManager {
                 iterator.remove();
                 continue;
             }
-            applyWind(tracked.particle, tracked.data, level);
+            if (checkExclusions) {
+                ParticleAccessor position = (ParticleAccessor) tracked.particle;
+                CHECK_POS.set(position.getX(), position.getY(), position.getZ());
+                long blockPos = CHECK_POS.asLong();
+                if (tracked.lastCheckedWeatherRules != rules.revision() || tracked.lastBlockPos != blockPos) {
+                    if (WeatherRules.isDisabled(level, CHECK_POS)) {
+                        tracked.particle.remove();
+                        iterator.remove();
+                        continue;
+                    }
+                    tracked.lastCheckedWeatherRules = rules.revision();
+                    tracked.lastBlockPos = blockPos;
+                }
+            }
+            if (!tracked.externalWind) applyWind(tracked.particle, tracked.data, level);
         }
     }
 

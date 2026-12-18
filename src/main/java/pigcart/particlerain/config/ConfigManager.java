@@ -31,9 +31,12 @@ public class ConfigManager {
     public static void load() {
         ParticleRain.LOGGER.info("Loading config");
         File file = new File(CONFIG_PATH);
+        boolean addWeatherDefaults = false;
         if (file.exists()) {
             try (FileReader reader = new FileReader(file)) {
-                config = GSON.fromJson(reader, ConfigData.class);
+                JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
+                addWeatherDefaults = !json.has("weatherOverrides") || json.get("weatherOverrides").isJsonNull();
+                config = GSON.fromJson(json, ConfigData.class);
             } catch (Exception e) {
                 ParticleRain.LOGGER.error("Error loading config: {}", e.getMessage());
                 config = getDefaultConfig();
@@ -50,7 +53,8 @@ public class ConfigManager {
             config = getDefaultConfig();
             save();
         }
-       getConfig().updateTransientVariables();
+        getConfig().updateTransientVariables();
+        if (addWeatherDefaults) save();
     }
 
     public static void save() {

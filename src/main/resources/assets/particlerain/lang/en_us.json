@@ -54,6 +54,12 @@
   "particlerain.yLevelAdjustment": "Y-level wind adjustment",
   "particlerain.yLevelAdjustment.description": "Makes wind stronger higher up, and disabled below ground level.",
 
+  "particlerain.weatherOverrides": "Weather Overrides",
+  "particlerain.forceRainBiomes": "Force rain in biomes",
+  "particlerain.forceSnowBiomes": "Force snow in biomes",
+  "particlerain.disabledBiomes": "Disable weather in biomes",
+  "particlerain.disabledDimensions": "Disable weather in dimensions",
+
   "particlerain.compat": "Compatibility Options",
   "particlerain.renderDefaultRain": "Render default rain",
   "particlerain.renderDefaultSnow": "Render default snow",

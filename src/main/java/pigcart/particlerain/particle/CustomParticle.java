@@ -7,9 +7,11 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleProvider;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -31,6 +33,7 @@ import net.minecraft.client.particle.ParticleRenderType;
 import pigcart.particlerain.ParticleLoader;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import pigcart.particlerain.WindManager;
+import pigcart.particlerain.WeatherRules;
 import pigcart.particlerain.compat.RainShieldCompat;
 import pigcart.particlerain.compat.WindLinkCompat;
 import pigcart.particlerain.VersionUtil;
@@ -56,7 +59,8 @@ public class CustomParticle extends WeatherParticle {
     public float speed = 0;
     float rotationVariation;
     BlockHitResult collision = null;
-    float baseTemp;
+    private final Holder<Biome> spawnBiome;
+    private Object lastCheckedWeatherRules;
     float distance;
     int maxEdgeBounces = 3;
     float baseSize;
@@ -88,7 +92,7 @@ public class CustomParticle extends WeatherParticle {
         this.lifetime = getConfig().perf.particleDistance * 100;
         this.pos = new BlockPos.MutableBlockPos(x, y, z);
         this.oPos = new BlockPos.MutableBlockPos(x, y, z);
-        this.baseTemp = level.getBiome(this.pos).value().getBaseTemperature();
+        this.spawnBiome = level.getBiome(this.pos);
         this.lifetime = data.lifetime;
         this.rotationVariation = data.rotationAmount * ((random.nextFloat() - 0.5F) * 2.0F);
         if (data.distanceScaling != 0) {
@@ -107,6 +111,16 @@ public class CustomParticle extends WeatherParticle {
     public void tick() {
         oQuadSize = quadSize;
         super.tick();
+        if (!isAlive()) return;
+        // Covers all custom effects, including stationary fog and streaks that override
+        // onPositionUpdate(). No biome lookups for exclusions when the rule lists are empty.
+        var rules = WeatherRules.options();
+        if (rules.hasExclusions() && (!pos.equals(oPos) || lastCheckedWeatherRules != rules.revision())
+                && WeatherRules.isDisabled(level, pos)) {
+            remove();
+            return;
+        }
+        lastCheckedWeatherRules = rules.revision();
         distance = (float) VersionUtil.camPos(Minecraft.getInstance().gameRenderer.getMainCamera()).distanceTo(new Vec3(x, y, z));
         if (distance > data.spawnPos.renderDistance() + 0.5) {
             remove();
@@ -179,9 +193,10 @@ public class CustomParticle extends WeatherParticle {
         return RainShieldCompat.cancelRain(level, blockPos);
     }
     public boolean climateChanged() {
-        return !getConfig().compat.crossBiomeBorder
-                && level.getBiome(pos).value().getBaseTemperature() != baseTemp
-                && !data.precipitation.contains(VersionUtil.getPrecipitationAt(level, level.getBiome(pos), pos));
+        if (getConfig().compat.crossBiomeBorder) return false;
+        Holder<Biome> biome = level.getBiome(pos);
+        return !biome.equals(spawnBiome)
+                && !data.precipitation.contains(WeatherRules.precipitationAt(level, biome, pos));
     }
 
     public void onPositionUpdate() {

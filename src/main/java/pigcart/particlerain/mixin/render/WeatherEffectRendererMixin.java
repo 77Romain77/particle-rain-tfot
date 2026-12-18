@@ -18,6 +18,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import org.objectweb.asm.Opcodes;
 import pigcart.particlerain.ParticleSpawner;
+import pigcart.particlerain.WeatherRules;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -45,6 +46,7 @@ public abstract class WeatherEffectRendererMixin {
     // bypass precipitation check so we can share the sound placement calculations with non-rain sounds
     @WrapOperation(method = "tickRainParticles", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/WeatherEffectRenderer;getPrecipitationAt(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/biome/Biome$Precipitation;"))
     public Biome.Precipitation getPrecipitationAt(WeatherEffectRenderer instance, Level level, BlockPos blockPos3, Operation<Biome.Precipitation> original) {
+        if (WeatherRules.isDisabled(level, blockPos3)) return Biome.Precipitation.NONE;
         return Biome.Precipitation.RAIN;
     }
 
@@ -92,7 +94,8 @@ public abstract class WeatherEffectRendererMixin {
     @Inject(method = "render(Lnet/minecraft/world/level/Level;Lnet/minecraft/client/renderer/MultiBufferSource;IFLnet/minecraft/world/phys/Vec3;)V", at = @At("HEAD"), cancellable = true)
     public void render(Level level, MultiBufferSource bufferSource, int ticks, float partialTick, Vec3 cameraPosition, CallbackInfo ci) {
     //?}
-        if (!getConfig().compat.renderDefaultRain && !getConfig().compat.renderDefaultSnow) {
+        if (WeatherRules.isDimensionDisabled(level)
+                || (!getConfig().compat.renderDefaultRain && !getConfig().compat.renderDefaultSnow)) {
             ci.cancel();
         }
     }
@@ -132,6 +135,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import pigcart.particlerain.ParticleRain;
 import pigcart.particlerain.ParticleSpawner;
+import pigcart.particlerain.WeatherRules;
 
 import static pigcart.particlerain.config.ConfigManager.getConfig;
 
@@ -141,6 +145,8 @@ public class WeatherEffectRendererMixin {
     // bypass precipitation check so we can share the sound placement calculations with non-rain sounds
     @WrapOperation(method = "tickRain", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/biome/Biome;getPrecipitationAt(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/biome/Biome$Precipitation;"))
     public Biome.Precipitation bypassGetBiomePrecipitation(Biome instance, BlockPos pos, Operation<Biome.Precipitation> original) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level != null && WeatherRules.isDisabled(level, pos)) return Biome.Precipitation.NONE;
         return Biome.Precipitation.RAIN;
     }
 
@@ -182,18 +188,24 @@ public class WeatherEffectRendererMixin {
     // canceling whole method when neither weather type need rendering offers better mod compatibility
     @Inject(method = "renderSnowAndRain", at = @At("HEAD"), cancellable = true)
     public void cancelRender(LightTexture lightTexture, float partialTick, double camX, double camY, double camZ, CallbackInfo ci) {
-        if (!getConfig().compat.renderDefaultRain && !getConfig().compat.renderDefaultSnow) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if ((level != null && WeatherRules.isDimensionDisabled(level))
+                || (!getConfig().compat.renderDefaultRain && !getConfig().compat.renderDefaultSnow)) {
             ci.cancel();
         }
     }
     // prevent rendering weather column instances when one type is enabled
     @WrapOperation(method = "renderSnowAndRain", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/biome/Biome;getPrecipitationAt(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/biome/Biome$Precipitation;"))
     public Biome.Precipitation nullifyRenderPrecipitation(Biome instance, BlockPos pos, Operation<Biome.Precipitation> original) {
-        Biome.Precipitation originalResult = original.call(instance, pos);
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level != null && WeatherRules.isDisabled(level, pos)) return Biome.Precipitation.NONE;
+        Biome.Precipitation forced = level != null && WeatherRules.options().hasPrecipitationOverrides()
+                ? WeatherRules.options().forcedPrecipitation(level.getBiome(pos)) : null;
+        Biome.Precipitation originalResult = forced != null ? forced : original.call(instance, pos);
         if (originalResult == Biome.Precipitation.RAIN && !getConfig().compat.renderDefaultRain) {
-            return null;
+            return Biome.Precipitation.NONE;
         } else if (originalResult == Biome.Precipitation.SNOW && !getConfig().compat.renderDefaultSnow) {
-            return null;
+            return Biome.Precipitation.NONE;
         }
         return originalResult;
     }
