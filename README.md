@@ -8,7 +8,7 @@ Replaces Minecraft's weather effects with prettier particle effects.
 ## AI generated PRs will be rejected
 ## TFOT client-side weather overrides
 
-Test build: `4.0.5-tfot.2` (target: Minecraft 1.20.1 Forge).
+Test build: `4.0.5-tfot.3` (target: Minecraft 1.20.1 Forge).
 
 The mod remains client-only. It uses the rain/thunder intensity sent to Minecraft by
 the server for the current client world. With the new Forge-only shared-weather
@@ -80,3 +80,18 @@ If rain is missing despite the shared-weather option, check whether a clear
 weather packet was sent after the transition. A client-only mod cannot know
 unannounced server weather or distinguish a genuine clear update from an
 incorrect server/proxy packet; the server remains authoritative.
+
+
+### Weather packet diagnostic (Forge 1.20.1)
+
+If actual rain is absent on joining a server or on changing dimensions, run
+`/particlerain weatherdebug` while the problem is present. The command dumps a
+bounded history of the latest eight world entries and each weather packet type
+to `logs/latest.log`. It includes the raw packet values and world weather before
+and after handling, plus the current live state. It records only weather packets
+and world changes, not all network traffic; no packets are sent or modified by
+the diagnostic. There is no per-frame/polling work or continuous log output.
+
+For a reproducible trace, reconnect while rain is already active, switch
+dimensions and return, then run the command before changing the server weather.
+Optionally change the weather to clear and rain, then dump again.
