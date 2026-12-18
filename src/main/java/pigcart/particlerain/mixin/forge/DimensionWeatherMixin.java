@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import static pigcart.particlerain.config.ConfigManager.getConfig;
 
-/** TFOT uses shared weather. Seed the new client world before it replaces the old one. */
+// TFOT uses shared weather. Seed the new client world before it replaces the old one.
 @Mixin(ClientPacketListener.class)
 public abstract class DimensionWeatherMixin {
     @Shadow @Final private Minecraft minecraft;
