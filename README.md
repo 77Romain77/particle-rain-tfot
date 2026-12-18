@@ -8,7 +8,7 @@ Replaces Minecraft's weather effects with prettier particle effects.
 ## AI generated PRs will be rejected
 ## TFOT client-side weather overrides
 
-Test build: `4.0.5-tfot.5` (target: Minecraft 1.20.1 Forge).
+Test build: `4.0.5-tfot.6` (target: Minecraft 1.20.1 Forge).
 
 The mod remains client-only. It uses the rain/thunder intensity sent to Minecraft by
 the server for the current client world. Weather synchronization is the server's
@@ -56,15 +56,23 @@ the rules. Other mods' unrelated particles and sounds are not cleared.
 
 ### Indoor precipitation protection
 
+The surface cache is calculated from the actual loaded client chunk sections,
+rather than scanning down from the server's motion-blocking heightmap. Empty
+sections and air are skipped; thin collidable custom blocks, fluids and full
+visual occluders block precipitation even when the heightmap omits them.
+Ignored blocks are still respected. All spawn paths use the same cached surface
+including rain splashes on exposed blocks. The debug output includes both
+vanilla heightmaps, the calculated surface and the player's Y coordinate.
+
 Falling rain and snow no longer persist under the cached surface of their
 current column. Moving particles reuse the existing height cache, refreshing
 their column height only when moving to a new X/Z block or when the cache is
 invalidated. Custom falling precipitation also checks the actual traveled
 segment with its existing collision ray to avoid tunneling through thin blocks.
 This is automatic, does not scan roofs on every render frame, and does not
-change dust, fog, surface splashes, or the weather ignore list. Blocks with no
-collision or explicitly ignored by configuration can still let precipitation
-through.
+change the simulation of dust, fog or surface splashes, or the weather ignore
+list. Blocks with no collision or occlusion, or explicitly ignored by
+configuration, can still let precipitation through.
 
 ### In-game validation (Forge 1.20.1)
 

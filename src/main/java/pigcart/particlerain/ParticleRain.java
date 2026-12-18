@@ -74,6 +74,8 @@ public class ParticleRain {
                 "cloud height: " + VersionUtil.getCloudHeight(level, playerBlockPos),
                 "surface height: " + ParticleSpawner.getHeight(level, playerBlockPos.getX(), playerBlockPos.getZ()),
                 "default surface height: " + level.getHeight(Heightmap.Types.MOTION_BLOCKING, playerBlockPos.getX(), playerBlockPos.getZ()),
+                "world-surface height: " + level.getHeight(Heightmap.Types.WORLD_SURFACE, playerBlockPos.getX(), playerBlockPos.getZ()),
+                "player Y: " + playerBlockPos.getY(),
                 "speed: " + speed,
                 "sky particle density: " + density,
                 "Rain level: " + level.getRainLevel(1),

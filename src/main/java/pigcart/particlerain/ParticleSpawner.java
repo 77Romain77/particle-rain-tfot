@@ -10,7 +10,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biome.Precipitation;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -100,24 +99,7 @@ public final class ParticleSpawner {
     }
 
     public static int calculateHeight(ClientLevel level, int x, int z) {
-        int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
-        if(y == 0 || y == -1) y = VersionUtil.getMaxY(level); //Some servers (like wynncraft & hypixel) send a map of 0 or -1 for MOTION_BLOCKING;
-        BlockPos.MutableBlockPos heightPos = new BlockPos.MutableBlockPos(x, y, z);
-
-        while (y > VersionUtil.getMinY(level)) {
-            BlockState state = level.getBlockState(heightPos);
-
-            boolean noCollision = state.getCollisionShape(level, heightPos).isEmpty();
-            boolean nonFluid = state.getFluidState().isEmpty();
-
-            if (nonFluid && (noCollision || isIgnored(state))) {
-                y--;
-                heightPos.setY(y);
-            } else {
-                break;
-            }
-        }
-        return y + 1;
+        return WeatherSurface.find(level, x, z, ParticleSpawner::isIgnored);
     }
 
     private static final Long2IntMap heightCache = new Long2IntOpenHashMap();
@@ -147,16 +129,16 @@ public final class ParticleSpawner {
     public static int getHeight(ClientLevel level, int x, int z) {
         syncLevel(level);
         refreshHeightCache(level);
-        if (getConfig().compat.weatherIgnoreBlocks.getEntries().isEmpty()) {
-            return level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
-        }
-
+        // The native motion-blocking height can omit thin/custom roof blocks.
+        // Always use the actual client-side column, even with no ignored blocks.
         long key = ((long) x << 32) | (z & 0xFFFFFFFFL);
 
         if (heightCache.containsKey(key)) {
             return heightCache.get(key);
         }
 
+        // Never load chunks or cache an unloaded column as an artificial surface.
+        if (!level.hasChunk(x >> 4, z >> 4)) return VersionUtil.getMaxY(level) + 1;
         int customY = calculateHeight(level, x, z);
         heightCache.put(key, customY);
         return customY;
