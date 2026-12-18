@@ -24,14 +24,16 @@ public final class WindManager {
         final Particle particle;
         final ParticleData data;
         final boolean externalWind;
+        final PrecipitationShelter shelter;
         int ticks;
         long lastBlockPos;
         Object lastCheckedWeatherRules;
 
-        Tracked(Particle particle, ParticleData data, boolean externalWind) {
+        Tracked(Particle particle, ParticleData data, boolean externalWind, PrecipitationShelter shelter) {
             this.particle = particle;
             this.data = data;
             this.externalWind = externalWind;
+            this.shelter = shelter;
         }
     }
 
@@ -42,7 +44,10 @@ public final class WindManager {
         if (!externalWind) applySpawnWind(particle, data, Minecraft.getInstance().level);
         // Keep ownership of registered particles even when WindLink drives their movement.
         // This lets us remove only Particle Rain's effects upon entering an excluded biome.
-        TRACKED.add(new Tracked(particle, data, externalWind));
+        ParticleAccessor position = (ParticleAccessor) particle;
+        CHECK_POS.set(position.getX(), position.getY(), position.getZ());
+        var shelter = PrecipitationShelter.forParticle(Minecraft.getInstance().level, data, CHECK_POS);
+        TRACKED.add(new Tracked(particle, data, externalWind, shelter));
     }
 
     public static void tick(ClientLevel level) {
@@ -56,9 +61,16 @@ public final class WindManager {
                 iterator.remove();
                 continue;
             }
-            if (checkExclusions) {
+            if (checkExclusions || tracked.shelter != null) {
                 ParticleAccessor position = (ParticleAccessor) tracked.particle;
                 CHECK_POS.set(position.getX(), position.getY(), position.getZ());
+            }
+            if (tracked.shelter != null && tracked.shelter.isSheltered(level, CHECK_POS)) {
+                tracked.particle.remove();
+                iterator.remove();
+                continue;
+            }
+            if (checkExclusions) {
                 long blockPos = CHECK_POS.asLong();
                 if (tracked.lastCheckedWeatherRules != rules.revision() || tracked.lastBlockPos != blockPos) {
                     if (WeatherRules.isDisabled(level, CHECK_POS)) {

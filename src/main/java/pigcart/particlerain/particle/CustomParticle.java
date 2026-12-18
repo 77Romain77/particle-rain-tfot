@@ -34,6 +34,8 @@ import pigcart.particlerain.ParticleLoader;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import pigcart.particlerain.WindManager;
 import pigcart.particlerain.WeatherRules;
+import pigcart.particlerain.ParticleSpawner;
+import pigcart.particlerain.PrecipitationShelter;
 import pigcart.particlerain.compat.RainShieldCompat;
 import pigcart.particlerain.compat.WindLinkCompat;
 import pigcart.particlerain.VersionUtil;
@@ -60,6 +62,7 @@ public class CustomParticle extends WeatherParticle {
     float rotationVariation;
     BlockHitResult collision = null;
     private final Holder<Biome> spawnBiome;
+    private final PrecipitationShelter shelter;
     private Object lastCheckedWeatherRules;
     float distance;
     int maxEdgeBounces = 3;
@@ -93,6 +96,7 @@ public class CustomParticle extends WeatherParticle {
         this.pos = new BlockPos.MutableBlockPos(x, y, z);
         this.oPos = new BlockPos.MutableBlockPos(x, y, z);
         this.spawnBiome = level.getBiome(this.pos);
+        this.shelter = PrecipitationShelter.forParticle(level, data, this.pos);
         this.lifetime = data.lifetime;
         this.rotationVariation = data.rotationAmount * ((random.nextFloat() - 0.5F) * 2.0F);
         if (data.distanceScaling != 0) {
@@ -112,6 +116,10 @@ public class CustomParticle extends WeatherParticle {
         oQuadSize = quadSize;
         super.tick();
         if (!isAlive()) return;
+        if (shelter != null && shelter.isSheltered(level, pos)) {
+            remove();
+            return;
+        }
         // Covers all custom effects, including stationary fog and streaks that override
         // onPositionUpdate(). No biome lookups for exclusions when the rule lists are empty.
         var rules = WeatherRules.options();
@@ -207,7 +215,7 @@ public class CustomParticle extends WeatherParticle {
         }
 
         BlockState state = level.getBlockState(pos);
-        boolean ignoresBlock = getConfig().compat.weatherIgnoreBlocks.contains(state.getBlockHolder());
+        boolean ignoresBlock = ParticleSpawner.isIgnored(state);
         boolean isInFluid = !level.getFluidState(pos).isEmpty();
 
         if (!ignoresBlock || isInFluid) {
@@ -218,20 +226,40 @@ public class CustomParticle extends WeatherParticle {
     }
 
     public void tickCollisions() {
-        Vec3 deltaMotion = new Vec3(xd, yd, zd);
-        float length = (float) (quadSize + deltaMotion.length());
+        if (doCollisionAnim) return;
         Vec3 quadCenterPos = new Vec3(x, y, z);
-        Vec3 quadEdgePos = deltaMotion.normalize().multiply(length, length, length).add(x, y, z);
-        final BlockHitResult hitResult = level.clip(VersionUtil.getClipContext(quadCenterPos, quadEdgePos));
-        if (!hitResult.getType().equals(HitResult.Type.MISS) && !doCollisionAnim) {
-            onCollision(hitResult);
+        Vec3 clipStart = quadCenterPos;
+        Vec3 deltaMotion = new Vec3(xd, yd, zd);
+        if (shelter != null) {
+            // Include the path already traveled this tick. The old forward-only
+            // ray could miss thin collision shapes after a fast drop crossed them.
+            // Reuse the single existing collision ray, not a second ray per tick.
+            Vec3 previous = new Vec3(xo, yo, zo);
+            Vec3 traveled = quadCenterPos.subtract(previous);
+            if (traveled.lengthSqr() > 1.0e-12) {
+                clipStart = previous;
+                deltaMotion = traveled;
+            }
         }
+        double motionLength = deltaMotion.length();
+        if (motionLength < 1.0e-7) return;
+        Vec3 quadEdgePos = quadCenterPos.add(deltaMotion.scale((quadSize + motionLength) / motionLength));
+        final BlockHitResult hitResult = level.clip(VersionUtil.getClipContext(clipStart, quadEdgePos));
+        if (hitResult.getType().equals(HitResult.Type.MISS)) return;
+        if (shelter != null && clipStart != quadCenterPos
+                && hitResult.getLocation().distanceToSqr(clipStart) <= quadCenterPos.distanceToSqr(clipStart)
+                && !ParticleSpawner.isIgnored(level.getBlockState(hitResult.getBlockPos()))) {
+            // The particle already crossed a solid shape; never render it on the far side.
+            remove();
+            return;
+        }
+        onCollision(hitResult);
     }
 
     public void onCollision(BlockHitResult hitResult) {
 
         BlockState state = level.getBlockState(hitResult.getBlockPos());
-        if(getConfig().compat.weatherIgnoreBlocks.contains(state.getBlockHolder())) {
+        if (ParticleSpawner.isIgnored(state)) {
             return;
         }
 

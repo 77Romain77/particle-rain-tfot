@@ -60,6 +60,8 @@ public final class ParticleSpawner {
         particleCount = 0;
         heightCache.clear();
         lastHeightCacheClear = Long.MIN_VALUE;
+        heightCacheRuleRevision = null;
+        heightCacheRevision++;
     }
 
     private static void updateWeather(ClientLevel level) {
@@ -79,6 +81,7 @@ public final class ParticleSpawner {
 
     public static void tick(ClientLevel level, Vec3 cameraPos) {
         syncLevel(level);
+        refreshHeightCache(level);
         updateWeather(level);
         if (afterWeatherTicksLeft > 0) afterWeatherTicksLeft--;
         if (ticksUntilSkyFXIdle > 0) ticksUntilSkyFXIdle--;
@@ -91,7 +94,9 @@ public final class ParticleSpawner {
     }
 
     public static boolean isIgnored(BlockState state) {
-        return getConfig().compat.weatherIgnoreBlocks.contains(state.getBlockHolder());
+        var ignored = getConfig().compat.weatherIgnoreBlocks;
+        // An empty weather-ignore list means no exceptions, not every block.
+        return !ignored.getEntries().isEmpty() && ignored.contains(state.getBlockHolder());
     }
 
     public static int calculateHeight(ClientLevel level, int x, int z) {
@@ -117,22 +122,35 @@ public final class ParticleSpawner {
 
     private static final Long2IntMap heightCache = new Long2IntOpenHashMap();
     private static long lastHeightCacheClear = Long.MIN_VALUE;
+    private static long heightCacheRevision;
+    private static Object heightCacheRuleRevision;
+
+    public static long heightCacheRevision() {
+        return heightCacheRevision;
+    }
+
+    private static void refreshHeightCache(ClientLevel level) {
+        long gameTime = level.getGameTime();
+        Object ruleRevision = WeatherRules.options().revision();
+        if (heightCacheRuleRevision != ruleRevision || lastHeightCacheClear == Long.MIN_VALUE
+                || gameTime < lastHeightCacheClear || gameTime - lastHeightCacheClear >= 80) {
+            heightCache.clear();
+            lastHeightCacheClear = gameTime;
+            heightCacheRuleRevision = ruleRevision;
+            heightCacheRevision++;
+        }
+    }
 
     public static int getHeight(ClientLevel level, double x, double z) {
         return getHeight(level, Mth.floor(x), Mth.floor(z)); // must floor for accurate negative block positions
     }
     public static int getHeight(ClientLevel level, int x, int z) {
         syncLevel(level);
+        refreshHeightCache(level);
         if (getConfig().compat.weatherIgnoreBlocks.getEntries().isEmpty()) {
             return level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
         }
 
-        long gameTime = level.getGameTime();
-        if (lastHeightCacheClear == Long.MIN_VALUE || gameTime < lastHeightCacheClear
-                || gameTime - lastHeightCacheClear >= 80) {
-            heightCache.clear();
-            lastHeightCacheClear = gameTime;
-        }
         long key = ((long) x << 32) | (z & 0xFFFFFFFFL);
 
         if (heightCache.containsKey(key)) {
